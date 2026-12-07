@@ -52,6 +52,7 @@ def install_fakes(bin_dir: str, window_tabs, open_log=None):
         case "$1" in
           *export_all_windows.applescript) cat "{data_dir}/all_windows.txt"; echo ;;
           *select_tab_group.applescript) exit 0 ;;
+          *goodlinks_urls.applescript) cat "{data_dir}/goodlinks.txt" 2>/dev/null || exit 1 ;;
           *close_tabs.applescript) shift; for k in "$@"; do echo "$k" >> "{bin_dir}/close.log"; done; echo $# ;;
           -e) shift 6; echo "$1 | $2" >> "{bin_dir}/notify.log" ;;
           *) echo "fake osascript: unexpected $1" >&2; exit 1 ;;
@@ -70,6 +71,13 @@ def install_fakes(bin_dir: str, window_tabs, open_log=None):
         exit 0
         """))
     return log
+
+
+def set_goodlinks_library(bin_dir: str, urls):
+    """What the fake GoodLinks reports: AppleScript's 'a, b, c' list form.
+    Never calling this makes the fake exit 1, like GoodLinks not installed."""
+    with open(os.path.join(bin_dir, "_data", "goodlinks.txt"), "w") as f:
+        f.write(", ".join(urls) + "\n")
 
 
 def set_window_tabs(bin_dir: str, window_tabs):

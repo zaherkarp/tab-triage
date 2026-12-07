@@ -341,3 +341,67 @@ class ReviewTests(unittest.TestCase):
             row = json.loads(e.run("review").stdout)["items"][0]
             self.assertEqual(row["status"], "pending")
             self.assertEqual(Path(cfg["ledger"]).read_bytes(), before)
+
+
+class GoodLinksEvidenceTests(unittest.TestCase):
+    READ = "https://blog.example.org/article"
+
+    def rows(self, e):
+        return {r["url"]: r for r in json.loads(e.run("review").stdout)["items"]}
+
+    def test_parse_splits_only_where_a_new_url_starts(self):
+        text = "https://a.example/x?q=1, 2, https://b.example/y, http://c.example/\n"
+        self.assertEqual(review.parse_goodlinks_urls(text),
+                         ["https://a.example/x?q=1, 2", "https://b.example/y", "http://c.example/"])
+        self.assertEqual(review.parse_goodlinks_urls("\n"), [])
+
+    def test_disabled_by_default_makes_no_call_and_stays_pending(self):
+        calls = []
+        lib = review.GoodLinksLibrary(False, reader=lambda: calls.append(1) or [self.READ])
+        self.assertIsNone(lib.find(self.READ))
+        self.assertEqual(calls, [])
+
+    def test_library_is_read_once_and_matches_exact_then_normalized(self):
+        calls = []
+        lib = review.GoodLinksLibrary(True, reader=lambda: calls.append(1) or ["https://www.example.org/a/", "https://x.example/p"])
+        self.assertEqual(lib.find("https://x.example/p#frag"), "exact")
+        self.assertEqual(lib.find("http://example.org/a"), "normalized")
+        self.assertIsNone(lib.find("https://x.example/other"))
+        self.assertEqual(len(calls), 1)
+
+    def test_unreadable_library_leaves_the_tab_pending_with_the_reason(self):
+        def boom():
+            raise review.collect.CollectError("GoodLinks is not installed")
+        lib = review.GoodLinksLibrary(True, reader=boom)
+        self.assertIsNone(lib.find(self.READ))
+        self.assertIn("not installed", lib.error)
+
+    def test_end_to_end_goodlinks_save_verifies_only_when_in_the_library(self):
+        with tempfile.TemporaryDirectory() as d:
+            e = Env(d, [], groups={"to read": [("Read", self.READ)]})
+            self.assertEqual(e.run("collect").returncode, 0)
+            self.assertEqual(e.run("apply").returncode, 0)
+            cfg = e.config()
+            cfg["goodlinks_verify"] = True
+            e.save_config(cfg)
+            # Library unreadable (fake exits 1): still pending, reason says why.
+            row = self.rows(e)[self.READ]
+            self.assertFalse(row["archive_verified"])
+            self.assertIn("unreadable", row["destinations"][0]["reason"])
+            # Library readable but the link is absent: pending.
+            helpers.set_goodlinks_library(e.bin, ["https://other.example/z"])
+            row = self.rows(e)[self.READ]
+            self.assertFalse(row["archive_verified"])
+            self.assertEqual(row["status"], "pending")
+            # Present: verified, and the group can count it.
+            helpers.set_goodlinks_library(e.bin, ["https://other.example/z", self.READ])
+            row = self.rows(e)[self.READ]
+            self.assertTrue(row["archive_verified"])
+            self.assertEqual(row["destinations"][0]["match"], "exact")
+            self.assertTrue(row["eligible_for_review"])
+            # Turning the option off returns to the old, cautious answer.
+            cfg["goodlinks_verify"] = False
+            e.save_config(cfg)
+            self.assertFalse(self.rows(e)[self.READ]["archive_verified"])
+
+
