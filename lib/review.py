@@ -5,12 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import uuid
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
+import collect
 import core
 import destinations
 from groups import GroupMap
@@ -28,6 +30,64 @@ class _Bookmarks(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag.lower() == "a":
             self.urls.update(v for k, v in attrs if k.lower() == "href" and v)
+
+
+_URL_SPLIT = re.compile(r", (?=[a-z][a-z0-9+.-]*://)")
+
+
+def parse_goodlinks_urls(text):
+    """AppleScript prints a list as 'url, url, url'. A URL may itself contain
+    ', ', so split only where the next piece starts with a scheme."""
+    text = text.strip()
+    return [u.strip() for u in _URL_SPLIT.split(text)] if text else []
+
+
+def loose_key(url):
+    """Scheme, www., fragment and a trailing slash ignored. Used only to
+    recognise the same page in GoodLinks; never to dedupe tabs."""
+    base = url.split("#", 1)[0]
+    base = re.sub(r"^[a-z][a-z0-9+.-]*://(www\.)?", "", base, flags=re.I)
+    return base.rstrip("/").replace("(", "%28").replace(")", "%29")
+
+
+class GoodLinksLibrary:
+    """One read of the GoodLinks library per review run (about a second for
+    thousands of links), and none unless the config opts in."""
+
+    def __init__(self, enabled, reader=None):
+        self.enabled = enabled
+        self.reader = reader or self._read
+        self.loaded = False
+        self.error = None
+        self.exact = set()
+        self.loose = set()
+
+    @staticmethod
+    def _read():
+        script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "scripts", "goodlinks_urls.applescript")
+        return parse_goodlinks_urls(collect.run_osascript(script, timeout=180))
+
+    def _load(self):
+        if self.loaded:
+            return
+        self.loaded = True
+        try:
+            urls = self.reader()
+        except (collect.CollectError, OSError) as e:
+            self.error = str(e)
+            return
+        self.exact = {core.url_key(u) for u in urls}
+        self.loose = {loose_key(u) for u in urls}
+
+    def find(self, url):
+        """'exact', 'normalized' or None. None with .error set = unreadable."""
+        if not self.enabled:
+            return None
+        self._load()
+        if core.url_key(url) in self.exact:
+            return "exact"
+        return "normalized" if loose_key(url) in self.loose else None
 
 
 class FileVerifier:
@@ -80,9 +140,10 @@ def _aware_time(value):
 class ArchiveVerifier:
     """Legacy rows are routing history; verify actual destinations on every run."""
 
-    def __init__(self, cfg, records=()):
+    def __init__(self, cfg, records=(), goodlinks_reader=None):
         self.cfg = cfg
         self.files = FileVerifier()
+        self.goodlinks = GoodLinksLibrary(bool(cfg.get("goodlinks_verify", False)), goodlinks_reader)
         self.conn = None
         self.has_archives = False
         self.has_routed_at = False
@@ -118,6 +179,16 @@ class ArchiveVerifier:
 
     def goodlinks_evidence(self, category, url, routed_at):
         evidence = pending("goodlinks", url, "GoodLinks request acceptance does not confirm storage")
+        match = self.goodlinks.find(url)
+        if match:
+            evidence.update(verified=True, match=match,
+                            reason="Saved link found in the GoodLinks library"
+                                   + (" (scheme, www or trailing slash differs)" if match == "normalized" else ""))
+            return evidence
+        if self.goodlinks.error:
+            evidence["reason"] += f"; GoodLinks library unreadable: {self.goodlinks.error}"
+        elif self.goodlinks.enabled:
+            evidence["reason"] = "Not found in the GoodLinks library (it may have been saved under a redirected URL)"
         attestation = self.cfg["categories"][category].get("archive_attestation")
         if attestation is None:
             return evidence
@@ -204,10 +275,10 @@ class ArchiveVerifier:
         return category, evidence
 
 
-def build_manifest(records, cfg, snapshot, held_keys=()):
+def build_manifest(records, cfg, snapshot, held_keys=(), goodlinks_reader=None):
     """IDs identify rows in this manifest, not live tabs or group objects."""
     records = list(records)
-    verifier = ArchiveVerifier(cfg, records)
+    verifier = ArchiveVerifier(cfg, records, goodlinks_reader)
     manifest_id = str(uuid.uuid4())
     items = []
     rules = core.TagRules(cfg)

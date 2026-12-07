@@ -53,6 +53,7 @@ class Env:
         cfg["sources"]["tab_groups"]["db_path"] = tabs_db
         cfg["sources"]["icloud"]["db_path"] = cloud
         cfg["throttle_ms"] = 0
+        cfg["goodlinks_verify"] = False  # tests opt in; the owner's config may not
         self.rules = os.path.join(d, "rules.json")
         self.save_config(cfg)
         self.env = dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"])
