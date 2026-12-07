@@ -13,10 +13,12 @@
   "page_hints": "off",
   "page_hints_max": 150,
 
+  "goodlinks_verify": true,
+
   "sources": {
     "windows": false,
-    "tab_groups": { "method": "db", "db_path": "~/Downloads/ingest/safari-dump-1129/SafariTabs.db", "names": [], "exclude": [] },
-    "icloud": { "enabled": true, "db_path": "~/Downloads/ingest/safari-dump-1129/CloudTabs.db", "exclude_devices": [] }
+    "tab_groups": { "method": "db", "db_path": "~/Downloads/ingest/safari-dump-1206/SafariTabs.db", "names": [], "exclude": [] },
+    "icloud": { "enabled": true, "db_path": "~/Downloads/ingest/safari-dump-1206/CloudTabs.db", "exclude_devices": [] }
   },
 
   "categories": {
@@ -68,6 +70,8 @@
     "careering":           { "note": "Career/Careering tabs.md" },
     "bags and containers": { "note": "gear/Bags and containers tabs.md" },
     "claude":              { "note": "llm/Claude tabs.md" },
+    "val":                 { "note": "people/Val tabs.md" },
+    "spendthrift":         { "note": "gear/Spendthrift tabs.md" },
     "obsidian":            { "note": "knowledge-mgmt/Obsidian tabs.md" },
     "learning":            { "note": "education/Learning tabs.md" },
     "home dashboard":      { "note": "projects-hardware/Home dashboard tabs.md" },
