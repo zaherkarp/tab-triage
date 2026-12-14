@@ -17,8 +17,8 @@
 
   "sources": {
     "windows": false,
-    "tab_groups": { "method": "db", "db_path": "~/Downloads/ingest/safari-dump-1206/SafariTabs.db", "names": [], "exclude": [] },
-    "icloud": { "enabled": true, "db_path": "~/Downloads/ingest/safari-dump-1206/CloudTabs.db", "exclude_devices": [] }
+    "tab_groups": { "method": "db", "db_path": "~/Documents/tab-triage/safari-snapshot-2026-12-06/SafariTabs.db", "names": [], "exclude": [] },
+    "icloud": { "enabled": true, "db_path": "~/Documents/tab-triage/safari-snapshot-2026-12-06/CloudTabs.db", "exclude_devices": [] }
   },
 
   "categories": {
@@ -30,7 +30,7 @@
                   "header": "# Tab inbox\n\nTabs sorted as notes by tab-triage. Turn each into a note or fold it into one, then delete the line.\n" } ]
     },
     "bookmark": {
-      "send": [ { "type": "safari_bookmarks", "dir": "~/Downloads" },
+      "send": [ { "type": "safari_bookmarks", "dir": "~/Documents/tab-triage/bookmarks" },
                 { "type": "list", "file": "bookmarks/Bookmarks inbox.md", "group_by_tag": true, "tags": false,
                   "header": "# Bookmarks inbox\n\nPlaces, not things, sorted by tab-triage. The same links are in the Safari import file. Move each into its list note or delete it.\n" } ]
     },
