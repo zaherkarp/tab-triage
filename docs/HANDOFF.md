@@ -1,5 +1,7 @@
 # Handoff: tab-triage (Safari tab triage)
 
+> **Historical, 2026-11-29.** The PRs and branches below are merged and the group count is stale. The current picture is in the README, especially "Running it again".
+
 Session date: 2026-11-29. Paste this into the new session as its first message.
 
 ## Goal

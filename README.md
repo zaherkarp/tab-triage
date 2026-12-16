@@ -22,6 +22,7 @@ It runs on macOS with the system Python 3 and needs no other dependencies. It do
 - [Setup](#setup)
 - [The loop](#the-loop)
 - [Verify archives before cleanup](#verify-archives-before-cleanup)
+- [Running it again](#running-it-again)
 - [Categories and destinations](#categories-and-destinations)
 - [Tab Groups decide](#tab-groups-decide)
 - [Rules: how tabs are guessed](#rules-how-tabs-are-guessed)
@@ -118,7 +119,20 @@ follow the enriched output notes or preserve permanent verification receipts.
 `groups` prints this limitation.
 
 GoodLinks URL-scheme acceptance does not confirm storage, so those requests are
-pending by default. The smallest owner override is an explicit category
+pending by default. Set `"goodlinks_verify": true` to check them against the
+library instead. `review` and `groups` then read every saved URL once, through
+`scripts/goodlinks_urls.applescript` (read-only, about a second), and a tab counts as
+verified when its URL is there. Matching is exact first, then loose: scheme,
+`www`, fragment and a trailing slash are ignored. A library that cannot be read
+leaves the tabs pending and says why. The attestation below still covers
+whatever the library check does not.
+
+The check cannot see a link GoodLinks saved under a different URL. GoodLinks
+stores the redirect target and often strips tracking parameters, so a tab
+opened from a newsletter can be saved and still read as pending. See
+[Reading the groups report](#reading-the-groups-report).
+
+The smallest owner override is an explicit category
 `archive_attestation` in the rules file, for example:
 
 ```json
@@ -164,6 +178,46 @@ Ordinary `apply` and scheduled `auto` never close tabs, even with an old
 Closure code requires a separate PR after a disposable three-tab runtime test.
 The acceptance contract is in
 [`docs/cleanup-acceptance.md`](docs/cleanup-acceptance.md).
+
+### Reading the groups report
+
+`groups` can overstate what is unsaved. A tab reads as pending, or as "keep", when:
+
+- GoodLinks saved it under a redirected or cleaned URL (tracking parameters
+  stripped, a site that moved). Search the library by title before treating it as lost.
+  `osascript -e 'tell application "GoodLinks" to get title of every link'` lists the titles.
+- It is a Wikipedia film, show or book page. Those go to the media list and are
+  found there by title, not by URL.
+- It was a media line that `enrich` has since cleared (see above).
+- Its category is `skip` (searches, web apps). Skipped tabs always show as keep,
+  by design, and have nothing to save.
+- It went to bookmarks before the ledger recorded export paths ("legacy"). Check the
+  link against the Safari bookmarks.
+
+A group is safe to delete when every remaining tab is one of those, or one you
+decided to drop. `groups` never approves a deletion itself.
+
+## Running it again
+
+How the December 2026 cleanup of about 3,000 tabs was done, as a repeatable loop:
+
+1. In Finder, copy `SafariTabs.db` and `CloudTabs.db` from
+   `~/Library/Containers/com.apple.Safari/Data/Library/Safari/` into
+   `~/Documents/tab-triage/safari-snapshot-<date>/`, and point
+   `sources.tab_groups.db_path` and `sources.icloud.db_path` at that copy.
+2. `collect`, then move lines out of `unsorted` and `check` into category sections.
+   A line keeps its old `tg/<group>` tag if the tab moved groups since, and the group
+   map routes on that tag, so retag stale lines before `apply`.
+3. `apply --dry-run`, then `apply`, then `enrich`.
+4. `groups`. Work through the pending tabs as described above, one small group at a time.
+5. Delete groups in Safari by hand, and import the bookmarks file `apply` wrote to
+   `~/Documents/tab-triage/bookmarks/`.
+
+Traps: `apply --force` re-sends every line still in the file, so clear applied
+lines first or expect duplicates. GoodLinks can drop saves fired in quick succession;
+raise `throttle_ms` (500 worked), run `apply` with a scratch copy of the rules via
+`--rules`, then re-read the library to confirm. GoodLinks has no scripted delete,
+so duplicates there are removed by hand.
 
 ## Categories and destinations
 
@@ -427,6 +481,7 @@ Every key in `config/rules.json` is optional. A file with only `category_rules` 
 | `triage_file` | `~/Documents/tab-triage/triage.md` |
 | `ledger` | `~/.tab-triage/ledger.db` |
 | `throttle_ms` | `50`. Pause between GoodLinks saves; raise it if GoodLinks drops items |
+| `goodlinks_verify` | `false`. `true` checks GoodLinks saves against the library in `review` and `groups` |
 | `group_tag_format` | `"tg/{group}"`. Tag added to tabs from a Tab Group |
 | `bookmark_bare_domains` | `true` |
 | `auto_route` | `true` |
