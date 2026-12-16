@@ -16,7 +16,8 @@ in `archives`, and export a read-only manifest without merging occurrences.
   Reconstruct candidate note paths with the historical collection key, then
   compare the full saved URL exactly. Do not scan the vault or add unrelated
   files as evidence. Re-recording merges all artifact records for a URL.
-- GoodLinks acceptance remains unverified. An owner may explicitly record
+- GoodLinks acceptance is unverified unless `goodlinks_verify` is on (added
+  December 2026), which checks saves against the library by URL. An owner may explicitly record
   a category `archive_attestation` with author, timestamp, routing cutoff
   and explanation. Only known exact-URL requests at or before that cutoff
   qualify. Invalid or absent attestations, unknown routing times and later
